@@ -1,4 +1,5 @@
 #pragma once
+#include "openosc/acquisition/uart_rx.hpp"
 #include "openosc/acquisition/request.hpp"
 #include "openosc/acquisition/counter_window.hpp"
 #include "openosc/acquisition/progress.hpp"
@@ -133,6 +134,10 @@ public:
     virtual generator::Snapshot generator() const = 0;
     virtual bool configureGenerator(const generator::Settings &) = 0;
     virtual bool output(bool enabled) = 0;
+    virtual UartRx *uartRx() { return nullptr; }
+    virtual bool uartReceive(bool) { return false; }
+    virtual int16_t uartSend(const char *) { return -113; }
+    virtual const char *uartState() const { return "OFF"; }
     // SOURce:ARBitrary (ZT703S AWG, docs/AWG.md): a session's definite block of int16 DAC codes, staged
     // as it comes (`owner`: the session; one stage at a time on the instrument). begin: 0, BlockSink::
     // Wait (this session's earlier block is not taken yet) or the error (-200 another session's or

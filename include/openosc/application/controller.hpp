@@ -218,6 +218,38 @@ private:
     void finishBode(uint32_t now, Tooltip kind, const char *notice); // Cancel, restore the instrument, close the panel.
     void showBode(bool plot);
     bool bodeRunning() const;
+#if OPENOSC_BOARD == 703
+    struct BridgeScreen {
+        lv_obj_t *root = nullptr;
+#ifdef OPENOSC_BRIDGE_DIAG
+        lv_obj_t *status = nullptr, *rows[2]{}, *errors = nullptr, *keys = nullptr;
+#else
+        static void draw(lv_event_t *event);
+        bool dirty = false;
+        void invalidate(int left, int top, int right, int bottom);
+#ifdef OPENOSC_BRIDGE_UI_DIAG
+        bool report = false;
+#endif
+        const char *message = nullptr;
+        uint8_t bytes[2][128]{}, used[2]{}, charge = 0;
+        unsigned total[2]{}, errors = 0, scroll = 0;
+        bool active = false, link = false, warn = false, low = false;
+#endif
+        uint32_t refreshed = 0;
+        bool held = false, text = false, refused = false;
+#ifdef OPENOSC_BRIDGE_DIAG
+        bool frozen = false, hideReport = false;
+#ifdef OPENOSC_BRIDGE_IRQ_DIAG
+        bool irqPage = false;
+#endif
+#endif
+    } bridgeUi_;
+    void openBridge(uint32_t now);
+    void updateBridge(uint32_t now);
+    void bridgeKeys(const KeyEvents &events, uint32_t now);
+    bool closeBridge(uint32_t now);
+    bool selectUsbBridge(bool enter, uint32_t now);
+#endif
     bool bodeOwns() const; // The sweep's settings in force: running, or their restore pending (SCPI refused).
     bool bodeRestoring() const; // Not running, its restore not yet whole (a ZT706S acknowledge): no new sweep.
     // The loop pass's overlay pause of full-rate capture (DataAccess::pauseCapture).

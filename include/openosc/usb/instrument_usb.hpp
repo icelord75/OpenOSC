@@ -3,6 +3,9 @@
 #include "openosc/scpi/tmc.hpp"
 #include "openosc/usb/address_watchdog.hpp"
 #include "openosc/usb/clock_policy.hpp"
+#if OPENOSC_BOARD == 703
+#include "openosc/usb/bridge_session.hpp"
+#endif
 #include "openosc/usb/enumeration_quiet.hpp"
 #include "openosc/usb/host_presence.hpp"
 #include "openosc/usb/reattach_plan.hpp"
@@ -10,6 +13,7 @@
 #include "usbd_core.h"
 
 namespace openosc {
+class DataAccess;
 class InstrumentUsb : public scope::BackgroundReader {
 public:
     InstrumentUsb(scpi::Engine &tmc, scpi::Engine &serial) : tmcEngine_(tmc), serialEngine_(serial), tmc_(tmc) {}
@@ -70,6 +74,16 @@ public:
     bool hostActive(uint32_t now) const;
     // Only a host's SOFs as the last poll() found them (HostPresence): USB Auto's proof of a computer.
     bool hostPresent() const { return hostPresent_; }
+#if OPENOSC_BOARD == 703
+    bool enterBridge(DataAccess &data, uint32_t now);
+    bool leaveBridge(uint32_t now);
+#if defined(OPENOSC_BRIDGE_CHAIN) || defined(OPENOSC_BRIDGE_DIAG)
+    void renderBridgeTx();
+#endif
+    bool bridging() const { return bridge_.selected(); }
+#else
+    bool bridging() const { return false; }
+#endif
     bool cdcOpen() const;
     bool takeCompanionSerial();
     void releaseCompanionSerial();
@@ -103,5 +117,10 @@ private:
     bool hostPresent_ = false; // HostPresence at the last poll.
     bool serialZlp_ = false;
     bool companionSerial_ = false;
+#if OPENOSC_BOARD == 703
+    usb::BridgeSession<DataAccess> bridge_;
+    void transferBridge();
+    bool pumpBridgeTx(bool rendering);
+#endif
 };
 } // namespace openosc

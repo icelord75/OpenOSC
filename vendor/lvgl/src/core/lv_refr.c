@@ -427,8 +427,18 @@ void lv_display_refr_timer(lv_timer_t * timer)
     /*Expand the invalidated areas for blur objects before joining them*/
     lv_obj_invalidate_expand_blur(disp_refr);
     lv_refr_join_area();
+#ifdef OPENOSC_BRIDGE_UI_DIAG
+    extern void openosc_bridge_timing(unsigned phase);
+    openosc_bridge_timing(0);
+#endif
     refr_sync_areas();
+#ifdef OPENOSC_BRIDGE_UI_DIAG
+    openosc_bridge_timing(1);
+#endif
     refr_invalid_areas();
+#ifdef OPENOSC_BRIDGE_UI_DIAG
+    openosc_bridge_timing(2);
+#endif
 
     if(disp_refr->inv_p == 0) goto refr_finish;
     /*In double buffered direct mode or if sync callback is set, save the updated areas.

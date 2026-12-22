@@ -1,0 +1,40 @@
+{
+  "options": {
+    "bridge_active": true,
+    "direction": "both",
+    "size": 10485760,
+    "pattern": "random",
+    "idle": 5,
+    "timeout": 1200.0,
+    "case": "UI3-scroll-10M"
+  },
+  "started_msk": "2026-12-22T01:39:36.092812+03:00",
+  "pyserial": "3.5",
+  "errors": [],
+  "transport_ok": true,
+  "A": {
+    "expected": 10485760,
+    "written": 10485760,
+    "received": 10485760,
+    "expected_sha256": "1ed3447e75c486d8a1b1249fbf45db437343bf0b873dfdd0ea5c0ac0f18fc8f4",
+    "received_sha256": "1ed3447e75c486d8a1b1249fbf45db437343bf0b873dfdd0ea5c0ac0f18fc8f4",
+    "first_difference": null,
+    "first_s": 0.0006605990056414157,
+    "last_s": 912.0335472190054,
+    "bytes_per_s": 11497.120946892173,
+    "max_read_gap_s": 0.004991877998691052
+  },
+  "B": {
+    "expected": 10485760,
+    "written": 10485760,
+    "received": 10485760,
+    "expected_sha256": "fe319fe73a6b4829f31cec980520b8ef1c16211723a9d4a8a90b531d63c13a57",
+    "received_sha256": "fe319fe73a6b4829f31cec980520b8ef1c16211723a9d4a8a90b531d63c13a57",
+    "first_difference": null,
+    "first_s": 0.0006130190013209358,
+    "last_s": 925.5127836739994,
+    "bytes_per_s": 11329.67602929781,
+    "max_read_gap_s": 0.00562187000468839
+  },
+  "overlap_s": 912.0328866199998
+}

@@ -578,8 +578,29 @@ void test_scope_auto_offset_setting_round_trip() {
     TEST_ASSERT_EQUAL(int(ScopeKeys::Auto::Quick), int(decoded.scope.keys.automatic));
 }
 
-// Issue #362: Settings > Device > Power > Generator > 1 kHz reference, after Generator at startup. On by default; the
-// toggle changes only the automatic reference square, never the manual generator settings, and is saved.
+void test_bridge_toggle() {
+    ui::SettingsMenu settings;
+    settings.open(ui::SettingsPage::Usb, ui::SettingsAction::UsbBridge);
+    const auto row = settings.selected();
+    Preferences initial, decoded;
+    ui::SettingsProperties rows(settings, initial, initial.scope.runMode);
+    char label[32];
+    rows.name(row, label, sizeof label);
+    TEST_ASSERT_EQUAL_STRING("USB-UART Bridge", label);
+    TEST_ASSERT_EQUAL(int(ui::PropertyKind::Toggle), int(rows.kind(row)));
+    TEST_ASSERT_EQUAL_UINT(0, rows.option(row));
+    static char json[PreferencesJson::MaxBytes + 1];
+    for (unsigned option : {1u, 0u}) {
+        TEST_ASSERT_TRUE(rows.choose(row, option));
+        const auto n = PreferencesJson::encode(rows.preferences(), json, sizeof json);
+        TEST_ASSERT_TRUE(n && PreferencesJson::parse(json, n, decoded));
+        TEST_ASSERT_EQUAL(option != 0, decoded.usbBridge);
+        TEST_ASSERT_EQUAL_UINT(initial.usbController, decoded.usbController);
+        TEST_ASSERT_EQUAL_UINT(initial.mode, decoded.mode);
+    }
+}
+
+// Issue #362: only the automatic reference square changes.
 void test_power_generator_reference_setting_round_trip() {
     using Page = ui::SettingsPage;
     using Action = ui::SettingsAction;
@@ -755,6 +776,7 @@ int main() {
     RUN_TEST(test_scope_keep_zoom_setting_round_trip);
     RUN_TEST(test_scope_invert_scale_keys_setting_round_trip);
     RUN_TEST(test_scope_auto_offset_setting_round_trip);
+    RUN_TEST(test_bridge_toggle);
     RUN_TEST(test_power_generator_reference_setting_round_trip);
     RUN_TEST(test_thermocouple_settings_keep_the_selected_curve);
     RUN_TEST(test_voltage_warning_settings_round_trip);

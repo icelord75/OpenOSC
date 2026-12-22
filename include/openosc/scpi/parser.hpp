@@ -33,6 +33,7 @@ public:
     // The end of a message (USBTMC EOM): also inside a block, where LF is data.
     bool endMessage();
     // Inside a block (its count, data or what follows it): an LF there is not the end of the input.
+    bool hasInput() const { return count_ || used_ || inBlock(); }
     bool inBlock() const { return block_ != Block::None; }
     // Whether queued commands can prevent a terminator or the last block length digit from entering.
     bool holding() const { return count_ == 4 || (block_ == Block::Length && seen_ + 1 == digits_ && count_); }

@@ -1,4 +1,7 @@
 #include "openosc/usb/instrument_usb.hpp"
+#if OPENOSC_BOARD == 703
+#include "openosc/instrument/data_access.hpp"
+#endif
 #include "openosc/usb/instrument_class.hpp"
 #include "openosc/usb/usb_device.hpp"
 #include "openosc/platform/board.hpp"
@@ -17,6 +20,9 @@ volatile bool usbHostClaimed = false;
 volatile uint32_t usbLastActivity = 0;
 volatile uint32_t usbResets = 0;
 bool InstrumentUsb::start() {
+#if OPENOSC_BOARD == 703
+    if (bridge_.blocked()) return false;
+#endif
     if (!allowed()) return false;
     if (active_) return true;
     if (!initialized_) {
@@ -67,7 +73,61 @@ void InstrumentUsb::release(bool setUp) {
     if (setUp) USBD_DeInit(&usbDevice);
     UsbCore::powerOff();
 }
+#if OPENOSC_BOARD == 703
+bool InstrumentUsb::enterBridge(DataAccess &data, uint32_t now) {
+    if (!allowed() || !data.bridgeAvailable() || polling_ || bridging() || companionSerial_ || cdcOpen() || serialZlp_ ||
+        !tmcEngine_.canDetach() || !serialEngine_.canDetach() ||
+        tmc_.bulkOutInProgress() || tmc_.bulkInInProgress() || tmc_.needsZlp() ||
+        (usb::instrument.configured && (usb::instrument.pipes[0].receiveReady ||
+                                        usb::instrument.pipes[0].transmitBusy)) ||
+        usb::tmcRecovery.holdsBulkOut() || usb::tmcRecovery.holdsBulkIn()) return false;
+    stop(); // No old packets or SCPI jobs can enter the new session.
+    if (!bridge_.enter(data)) {
+        if (!bridging()) reattach(now);
+        return false;
+    }
+    usb::bridgeSelected = true;
+    tmcPipe_.blockCommands(true);
+    reattach(now);
+    return true;
+}
+bool InstrumentUsb::pumpBridgeTx(bool rendering) {
+    if (!bridging() || !hostPresent_ || !usb::bridgeFormat || !connected() ||
+        !usb::current(1, generation_)) return true;
+#ifdef OPENOSC_BRIDGE_CHAIN
+    return bridge_.pump<true>(rendering, [&](auto &driver, bool &stale) {
+#else
+    return bridge_.pump(rendering, [&](auto &driver, bool &stale) {
+#endif
+        // Reset, DTR or line coding can change while we encode the block.
+        CriticalSection lock;
+        stale = !connected() || !usb::bridgeFormat || !usb::current(1, generation_);
+        return !stale && driver.launchBridge();
+    });
+}
+#if defined(OPENOSC_BRIDGE_CHAIN) || defined(OPENOSC_BRIDGE_DIAG)
+void InstrumentUsb::renderBridgeTx() {
+    if (!active_ || polling_ || !bridging() || !host_.present(Board::milliseconds())) return;
+    Polling guard(polling_);
+    // No USB dispatch, LVGL access or teardown inside a draw task.
+    // On failure BridgeSession enters Closing and poll() handles mustStop().
+    pumpBridgeTx(true);
+}
+#endif
+bool InstrumentUsb::leaveBridge(uint32_t now) {
+    if (!bridging()) return true;
+    stop();
+    if (!bridge_.leave()) return false;
+    usb::bridgeSelected = false;
+    tmcPipe_.blockCommands(false);
+    reattach(now);
+    return true;
+}
+#endif
 void InstrumentUsb::stop() {
+#ifdef OPENOSC_BRIDGE_CHAIN
+    generator::invalidateBridgeTx();
+#endif
     CooperativeService::remove(this);
     releaseOutNak(); // Not left set when the controller stops.
     reattach_.cancel(); // Also when already stopped: a pending planned attach does not outlive a stop.
@@ -77,6 +137,9 @@ void InstrumentUsb::stop() {
     release(active_ || initialized_); // initialized_: set up, never on the bus.
     if (active_) { active_ = false; reattach_.stopped(Board::milliseconds()); }
     initialized_ = false;
+#if OPENOSC_BOARD == 703
+    bridge_.detach();
+#endif
     tmc_.reset(); tmcEngine_.closeFile();
     if (!companionSerial_) { serialEngine_.reset(); serialEngine_.closeFile(); serialZlp_ = false; }
 }
@@ -100,8 +163,19 @@ void InstrumentUsb::poll(uint32_t now) {
     if (polling_) return;
     Polling guard(polling_);
     if (connected()) attach_.configured(); // A healthy host: the capture runs again at once, no stale reconnect.
-    if (reattach_.due(now)) start(); // start() services the attach itself (and abandons a failed one).
-    else attach_.service(now, hostPresent_); // The window is a deadline: this pass's earlier `now` never ends it.
+#if OPENOSC_BOARD == 703
+    if (bridge_.mustStop(connected(), hostPresent_, host_.absentFor(at) >= HostLostMs)) {
+        stop();
+        return;
+    }
+    if (bridge_.blocked()) return;
+#endif
+    const bool attachedOk = reattach_.due(now) ? start() : attach_.service(now, hostPresent_);
+#if OPENOSC_BOARD == 703
+    if (!attachedOk && bridging()) { stop(); return; }
+#else
+    (void)attachedOk;
+#endif
     if (!active_) return;
     // The watchdog's reconnects, and its hostSeen_, only for a host proven by its SOFs (a host that
     // lost the device's address keeps sending them). Without one - none plugged in, a pulled cable,
@@ -116,19 +190,22 @@ void InstrumentUsb::poll(uint32_t now) {
         if (watchdog_.update(now,usbResets,boot_diagnostics.usbReads,enumerated && (registers->DCFG & USB_OTG_DCFG_DAD))) {
             attach_.window().reset(now); // A retry of the same episode: no new budget.
             attach_.want(usb::QuietAttach::Kind::Reconnect);
-            attach_.service(Board::milliseconds(), hostPresent_); // Now if the capture is quiet, else from a later poll.
+            if (!attach_.service(Board::milliseconds(), hostPresent_) && bridging()) { stop(); return; }
         }
     }
     synchronize();
     if (!connected()) { // A host gone mid-reply: free its file or lease.
         tmcEngine_.idle(now); tmcEngine_.closeFile();
-        if (!companionSerial_) { serialEngine_.idle(now); serialEngine_.closeFile(); }
+        if (!bridging() && !companionSerial_) { serialEngine_.idle(now); serialEngine_.closeFile(); }
         return;
     }
-    if (!companionSerial_) serialEngine_.poll(now);
+    if (!bridging() && !companionSerial_) serialEngine_.poll(now);
     serviceTmc(now); // USBTMC: split transactions first, then the bulk pipe.
     transfer(now);
-    if (!companionSerial_) serialEngine_.refill();
+#if OPENOSC_BOARD == 703
+    if (!pumpBridgeTx(false)) { stop(); return; }
+#endif
+    if (!bridging() && !companionSerial_) serialEngine_.refill();
     boot_diagnostics.usbState = usbDevice.dev_state;
 }
 }

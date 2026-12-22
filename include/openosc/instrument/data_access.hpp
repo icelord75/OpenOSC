@@ -1,4 +1,8 @@
 #pragma once
+#include "openosc/acquisition/uart_rx.hpp"
+#if OPENOSC_BOARD == 703
+#include "openosc/usb/uart_bridge.hpp"
+#endif
 #include "openosc/instrument/frame_hosts.hpp"
 #include "openosc/acquisition/analysis.hpp"
 #include "openosc/acquisition/trigger_level.hpp"
@@ -44,6 +48,18 @@
 namespace openosc {
 class DataAccess : private calibration::ZeroInstrument, private generator::BusClient, private StorageAdmission::Capture {
   public:
+#if OPENOSC_BOARD == 703
+    UartRx rx;
+    bool uartReceive(bool start);
+    bool bridgeAvailable() const;
+    bool beginBridge();
+    bool endBridge();
+    bool bridgeOwned() const { return bridgeLease_.valid(); }
+    usb::UartBridge *bridgeStream();
+#ifdef OPENOSC_BRIDGE_DIAG
+    usb::UartBridge::Statistics &bridgeStats() { return bridge_.stats; }
+#endif
+#endif
     explicit DataAccess(Filesystem &fs);
     ~DataAccess() { StorageAdmission::detach(this); }
     DataAccess(const DataAccess &) = delete;
@@ -348,8 +364,13 @@ class DataAccess : private calibration::ZeroInstrument, private generator::BusCl
     // The ZT706S module's OFF frame goes out first (bounded: ModuleLink::ExchangeMs). Ready also
     // when it was not acknowledged: power off, restart and Recovery do not hang on the module;
     // generatorOffConfirmed() says which, and the next boot sends OFF again.
-    bool shutdownReady() const { return stopping_ && !dmmClosing_ && !recorder_.busy() && !logger_.active() && !session_.active() &&
-                                         !generator_.busy(); }
+    bool shutdownReady() const {
+#if OPENOSC_BOARD == 703
+        if (bridgeOwned()) return false; // Power-off storage verification borrows Bank 1.
+#endif
+        return stopping_ && !dmmClosing_ && !recorder_.busy() && !logger_.active() && !session_.active() &&
+               !generator_.busy();
+    }
     bool generatorOffConfirmed() const { return generator_.offConfirmed(); }
     DataStatus status() const { return status_; }
     uint64_t nowUs() const { return timeUs_; }
@@ -466,6 +487,15 @@ class DataAccess : private calibration::ZeroInstrument, private generator::BusCl
     bool dmmClosing_ = false;
     uint32_t dmmCloseDeadline_ = 0;
     PeripheralResources resources_;
+#if OPENOSC_BOARD == 703
+    PeripheralLease bridgeLease_;
+    usb::UartBridge bridge_;
+    bool bridgeStopping_ = false;
+    ScopeRequest beforeBridge_;
+    MeasurementMode beforeBridgeMode_ = MeasurementMode::Oscilloscope;
+    bool startUartCapture();
+    bool setUartReceive(bool start);
+#endif
     // Puts a changed calibration in force: a running capture restarts at once (both caches see the
     // offsets' generation; the description takes gain and interleave); in HOLD the next RUN does.
     void calibrationChanged();

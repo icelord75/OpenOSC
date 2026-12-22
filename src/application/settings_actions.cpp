@@ -195,6 +195,9 @@ void ApplicationController::applySettings(const Preferences &chosen, uint32_t no
         request.recordPoints = chosen.scope.recordPoints;
         if (!applyEdited(request, now)) view_.notify(Tooltip::Unavailable, tr(TextId::MsgFinishDataTransferFirst), now);
     }
+#if OPENOSC_BOARD == 703
+    prefs_.usbBridge = chosen.usbBridge;
+#endif
     if (chosen.usbController != prefs_.usbController) { // At once: off stops the controller, on attaches it, Auto attempts.
         prefs_.usbController = chosen.usbController;
         applyUsbController(now);

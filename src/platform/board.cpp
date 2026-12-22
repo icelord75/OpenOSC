@@ -1,3 +1,6 @@
+#ifdef OPENOSC_BRIDGE_IRQ_DIAG
+#include "openosc/generator/bridge_irq.hpp"
+#endif
 #include "openosc/platform/board.hpp"
 #include "openosc/platform/clocks.hpp"
 #include "openosc/platform/control_latch.hpp"
@@ -101,9 +104,17 @@ void Board::delay(uint32_t ms) {
 }
 }
 extern "C" void SysTick_Handler() {
+#ifdef OPENOSC_BRIDGE_IRQ_DIAG
+    auto &probe = openosc::generator::irqProbe;
+    const bool measuring = probe.enabled;
+    const uint32_t start = measuring ? DWT->CYCCNT : 0;
+#endif
     HAL_IncTick();
 #ifdef OPENOSC_APPLICATION
     openosc::InputService::tick(HAL_GetTick());
+#endif
+#ifdef OPENOSC_BRIDGE_IRQ_DIAG
+    if (measuring) probe.tick(start, DWT->CYCCNT);
 #endif
 }
 extern "C" void HAL_Delay(uint32_t ms) { openosc::Board::delay(ms); }

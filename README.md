@@ -1,93 +1,51 @@
-# OpenOSC<a href="https://github.com/bve/OpenOSC/releases"><img src="https://github.com/bve/OpenOSC/raw/refs/tags/download-badges/downloads-total.svg" alt="Total release downloads" align="absmiddle" hspace="8"></a>
+# OpenOSC USB–UART Bridge R1 · ZT703S
 
-<p align="center">
-  <a href="https://trendoday.com/github/repo/bve/openosc"><picture>
-    <source media="(max-width: 540px) and (prefers-color-scheme: dark)" srcset="https://trendoday.com/badge/github/repo/bve/openosc.svg?theme=dark" width="250">
-    <source media="(max-width: 540px)" srcset="https://trendoday.com/badge/github/repo/bve/openosc.svg?theme=light" width="250">
-    <source media="(prefers-color-scheme: dark)" srcset="https://trendoday.com/badge/github/repo/bve/openosc.svg?theme=dark">
-    <img src="https://trendoday.com/badge/github/repo/bve/openosc.svg?theme=light" width="32%" alt="Trendoday Rising · Daily"></picture></a>
-  <a href="https://upstar.dev/r/bve/OpenOSC"><picture>
-    <source media="(max-width: 540px) and (prefers-color-scheme: dark)" srcset="https://upstar.dev/badge/bve/OpenOSC/rank-card-dark.svg" width="250">
-    <source media="(max-width: 540px)" srcset="https://upstar.dev/badge/bve/OpenOSC/rank-card.svg" width="250">
-    <source media="(prefers-color-scheme: dark)" srcset="https://upstar.dev/badge/bve/OpenOSC/rank-card-dark.svg">
-    <img src="https://upstar.dev/badge/bve/OpenOSC/rank-card.svg" width="32%" alt="Upstar · This week in Embedded"></picture></a>
-  <a href="https://upstar.dev/t/embedded/week/2026-11-23"><picture>
-    <source media="(max-width: 540px) and (prefers-color-scheme: dark)" srcset="https://upstar.dev/badge/bve/OpenOSC/award/embedded-dark.svg" width="250">
-    <source media="(max-width: 540px)" srcset="https://upstar.dev/badge/bve/OpenOSC/award/embedded.svg" width="250">
-    <source media="(prefers-color-scheme: dark)" srcset="https://upstar.dev/badge/bve/OpenOSC/award/embedded-dark.svg">
-    <img src="https://upstar.dev/badge/bve/OpenOSC/award/embedded.svg" width="32%" alt="Upstar · #3 Riser of the Week in Embedded, November 23–29, 2026"></picture></a>
-</p>
+**Experimental fork for the ZT703S only.** Use a PC serial terminal to talk to a logic-level UART while the scope displays both directions. The generator sends bytes to the target and CH1 receives the reply. R1 adds an optional instrument screen to the mode carousel.
 
-Open-source firmware for the **ZT703S** and **ZT706S** handheld oscilloscope multimeters.
+[Bench results](docs/bridge/README.md) · [Build and test](docs/bridge/README.md#build-and-test) · [Upstream OpenOSC README](README.upstream.md) · [License](LICENSE)
 
-[**Install OpenOSC**](https://github.com/bve/OpenOSC/wiki/Installation) · [Stable release](https://github.com/bve/OpenOSC/releases/latest) · [Pre-releases](https://github.com/bve/OpenOSC/releases) · [User guide](https://github.com/bve/OpenOSC/wiki) · [Discussions](https://github.com/bve/OpenOSC/discussions)
+| HEX + ASCII · LIVE | Text · HOLD |
+|:---:|:---:|
+| ![Commands and replies in HEX](docs/bridge/live.png) | ![Text history with independent positions](docs/bridge/txtHistory.png) |
 
-<a name="screenshots"></a>
-<a href="https://github.com/bve/OpenOSC/wiki/Screenshot-Gallery"><img src=".github/images/scope.png" width="32%" alt="Two-channel oscilloscope"></a>
-<a href="https://github.com/bve/OpenOSC/wiki/Screenshot-Gallery#multimeter"><img src=".github/images/multimeter-charge.png" width="32%" alt="Multimeter with charge counter"></a>
-<a href="https://github.com/bve/OpenOSC/wiki/Screenshot-Gallery#signal-generator"><img src=".github/images/generator.png" width="32%" alt="Signal generator"></a>
+These screenshots show the R1 LVGL interface with example data rendered on a PC. See also [HEX history](docs/bridge/hexHistory.png), [startup](docs/bridge/idle.png) and [the OFF screen captured on the ZT703S](docs/bridge/off-device.png).
 
-[View the screenshot gallery](https://github.com/bve/OpenOSC/wiki/Screenshot-Gallery) · [Controls](https://github.com/bve/OpenOSC/wiki/Controls) · [Menu map](https://github.com/bve/OpenOSC/wiki/Menu-Map) · [Ko-fi blog](https://ko-fi.com/val23/posts) · [Support the project](#support-the-project)
+## Check compatibility first
 
-> [!WARNING]
-> **OpenOSC is in active development.** You install the firmware at your own risk.
->
-> The USB port shares ground with the measurement inputs. Read the [USB precautions](https://github.com/bve/OpenOSC/wiki/USB-and-Remote-Mode) before connecting a computer.
+- R1 uses **115200 baud, 8N1** at 200 MHz. Use a PC to enter commands. There is no on-device command editor or preset sender.
+- Check voltage compatibility before wiring. GEN is an uncalibrated analog output. Our unit measured about **2.50 V HIGH unloaded**. Check the target's input thresholds and absolute limits. Do not assume a 3.3 V or 5 V output.
+- Use a low-voltage, common-ground logic UART only. Do not connect RS-232 or RS-485 lines directly. Check the ground potential, disable the 1 kHz reference and verify the jack before connecting. OFF does not guarantee zero volts or a high-impedance output.
+- Use the ZT703S image only with compatible OpenOSC Recovery. Other models, including the ZT706S, are outside this test.
 
-## Features
+## Connect and run
 
-| Instrument | What you can do |
-| --- | --- |
-| [Oscilloscope](https://github.com/bve/OpenOSC/wiki/Oscilloscope) | Capture two channels with up to 512K points. Explore Phosphor, FFT and waterfall views or run a [Bode sweep](https://github.com/bve/OpenOSC/wiki/Bode-Analyzer). |
-| [Protocol decoders](https://github.com/bve/OpenOSC/wiki/Protocol-Decoders) | Inspect buses including UART, CAN FD, I²C, SMBus and SWD. Export events to CSV. |
-| [Multimeter](https://github.com/bve/OpenOSC/wiki/Multimeter) | Measure temperature, charge and 4–20 mA loops. Record readings and review sessions on the device. |
-| [Signal generator](https://github.com/bve/OpenOSC/wiki/Signal-Generator) | Generate standard waveforms or play a custom sample table. |
-| [Remote control](https://github.com/bve/OpenOSC/wiki/USB-and-Remote-Mode) | Use [SCPI](https://github.com/bve/OpenOSC/wiki/SCPI-Reference) and [client apps](https://github.com/bve/OpenOSC/wiki/Third-Party-Applications) over USB or an optional [ESP32-C3 or ESP32-S3](https://github.com/bve/OpenOSC/wiki/Mod-ESP32-C3-Wireless-Module). |
+1. With the target disconnected, select 200 MHz, enable the USB controller and turn on **Settings → Files & USB → USB → USB-UART Bridge**. The screen is hidden by default. Close any SCPI client and tap MODE until Bridge appears.
+2. Connect the verified logic-level target as shown below. Do not connect supply rails or tie two outputs together.
+3. Press **F1 Start**. GEN drives idle HIGH. Open the USB CDC port in a terminal at **115200, 8 data bits, no parity, 1 stop bit, no flow control**. While active, CDC carries raw bytes. SCPI commands sent here would reach the target.
+4. Wait for traffic to finish, close the terminal and press **F1 Stop**. Check for OFF before leaving with MODE.
 
-[Where settings moved](https://github.com/bve/OpenOSC/wiki/Menu-Map#moved-settings) · [Compare stable and pre-release features](https://github.com/bve/OpenOSC/wiki/Releases-and-Versioning)
+| Signal path | Connection |
+|---|---|
+| Target → PC · RX | Target TX → CH1 with a ×10 probe, 1.65 V threshold |
+| PC → target · TX | GEN → 1 kΩ series resistor used on our bench → target RX |
+| Reference | Instrument ground ↔ target ground |
 
-## Installation
+## Controls
 
-<a name="how-it-works"></a>
-<a name="step-1-install-the-recovery-bootloader-standard-update"></a>
-<a name="optional-back-up-the-factory-block"></a>
-<a name="step-2-install-the-openosc-firmware-through-recovery"></a>
+| Key | Function |
+|---|---|
+| F1 | Start or stop the bridge |
+| F2 | Switch HEX + ASCII / TXT. In HOLD, return to the newest rows of the same snapshot |
+| F3 | Freeze the display or resume LIVE. Forwarding continues during HOLD |
+| ↑ / ↓ | Scroll both histories in HOLD. Hold to repeat. Each pane stops at its own boundary |
+| F4 | Clear history and return to LIVE. Counters and transfer queues are preserved |
 
-- **First install** — Follow the [two-step guide](https://github.com/bve/OpenOSC/wiki/Installation) for your model. Install Recovery (`.ZTK`) through the factory updater, then the application (`.OSC`) through Recovery. The [factory block backup](https://github.com/bve/OpenOSC/wiki/Installation#optional-back-up-the-boot-block) is optional.
-- **Already running OpenOSC** — See [Updating](https://github.com/bve/OpenOSC/wiki/Updating). Choose the standalone English `.OSC` or extract your model and [language](https://github.com/bve/OpenOSC/wiki/Updating#choose-a-language) from the localized ZIP.
+Each direction retains up to 128 bytes. HEX shows eight bytes per row. TXT wraps after 32 characters and treats CR, LF and CRLF as line endings. Other non-printable bytes appear as dots. A range such as 10–12/16 identifies the three visible rows. ERR combines error counters. Check both endpoints for data integrity.
 
-<a name="going-back-to-the-stock-firmware"></a>
+## Install or roll back
 
-OpenOSC keeps the factory bootloader and factory calibration intact. [Return to stock firmware](https://github.com/bve/OpenOSC/wiki/Installation#going-back-to-the-stock-firmware) · [Troubleshooting](https://github.com/bve/OpenOSC/wiki/Troubleshooting)
+Save your settings, back up the Recovery volume and keep a known-good ZT703S image. Disconnect probes and signal grounds. Leave only USB attached. Verify the downloaded image with `sha256sum -c SHA256SUMS` in the download folder.
 
-<a name="copying-screenshots"></a>
-<a name="custom-startup-image"></a>
+Copy the verified OSC to `openosc/UPDATE` on the Recovery volume under an unused name such as `BR1.OSC`. Verify the copy, eject the volume, choose **UPDATE FIRMWARE** and confirm the model and version before installing. Check settings and outputs after startup. To roll back, repeat with the saved image.
 
-[Copy screenshots](https://github.com/bve/OpenOSC/wiki/Screenshots-and-Captures) · [Customize the startup image](https://github.com/bve/OpenOSC/wiki/Files-on-the-Device#custom-startup-image) · [Settings](https://github.com/bve/OpenOSC/wiki/Settings-Menu)
-
-## Building
-
-Run `pio run` from the repository root with [PlatformIO](https://platformio.org/). See [Building](https://github.com/bve/OpenOSC/wiki/Building) for targets and outputs, [Translating](docs/TRANSLATING.md) for languages and [Architecture](https://github.com/bve/OpenOSC/wiki/Architecture-Overview) for the source layout.
-
-## Contributing
-
-[Report a bug](https://github.com/bve/OpenOSC/issues/new/choose) · [Contribution guide](CONTRIBUTING.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Security policy](SECURITY.md)
-
-<a name="releases"></a>
-<a name="retro-gaming"></a>
-<a name="other-devices"></a>
-
-[FAQ and other devices](https://github.com/bve/OpenOSC/wiki/FAQ) · [OpenOSC-RetroGo](https://github.com/bve/OpenOSC-RetroGo)
-
-## Support the project
-
-If OpenOSC is useful to you, you can [support its development](https://github.com/bve/OpenOSC/wiki/Support-the-project) with a donation.
-
-- [Ko-fi](https://ko-fi.com/val23)
-- [Liberapay](https://liberapay.com/Val23)
-
-## License
-
-<a name="third-party-components"></a>
-
-[GNU GPL v3.0](LICENSE). [Third-party components](https://github.com/bve/OpenOSC/wiki/Building#third-party-components) retain their own licenses. Product names and trademarks belong to their respective owners. OpenOSC is independent of the device manufacturer.
+Based on [bve/OpenOSC at 92e02dd](https://github.com/bve/OpenOSC/tree/92e02dd26b1789217b4de11b152190ed690398c1). This is an independent experimental build. [Upstream project](https://github.com/bve/OpenOSC) · [UART discussion #688](https://github.com/bve/OpenOSC/issues/688)

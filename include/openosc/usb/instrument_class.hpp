@@ -21,6 +21,10 @@ struct InstrumentClass {
     bool dtr = false;
 };
 extern InstrumentClass instrument;
+#if OPENOSC_BOARD == 703
+extern volatile bool bridgeFormat;
+extern volatile bool bridgeSelected;
+#endif
 extern USBD_ClassTypeDef instrumentClass;
 extern USBD_DescriptorsTypeDef instrumentDescriptors;
 void receive(unsigned pipe);

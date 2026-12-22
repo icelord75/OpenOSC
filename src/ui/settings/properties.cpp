@@ -71,6 +71,9 @@ PropertyKind SettingsProperties::kind(unsigned row) const {
     switch (entry.action) {
     case Action::Brightness: case Action::BatteryGain: case Action::BatteryOffset: return PropertyKind::Number;
     case Action::SwapChannels: case Action::KeepScopeZoom:
+#if OPENOSC_BOARD == 703
+    case Action::UsbBridge:
+#endif
     case Action::InvertScaleKeys: case Action::GeneratorReference: return PropertyKind::Toggle;
     case Action::AdjustmentPopups: case Action::ShowFps: case Action::ClockIndicator: case Action::PanDirection: case Action::MenuLeftKey: case Action::MenuContrast: case Action::HoldTime:
     case Action::BatteryDisplay: case Action::RunProfile: case Action::BufferSize:
@@ -89,6 +92,9 @@ PropertyKind SettingsProperties::kind(unsigned row) const {
 }
 TextId SettingsProperties::nameId(unsigned row) const { return menu_.entry(row).name; }
 void SettingsProperties::name(unsigned row, char *output, size_t capacity) const {
+#if OPENOSC_BOARD == 703
+    if (action(row) == Action::UsbBridge) { utf8::copy(output, capacity, "USB-UART Bridge"); return; }
+#endif
     if (const unsigned key = guideRow(action(row)); key < KeyGuide::Rows) KeyGuide::name(key, output, capacity); // The key as printed.
     else PropertyList::name(row, output, capacity);
 }
@@ -100,6 +106,9 @@ unsigned SettingsProperties::options(unsigned row) const {
     case Action::ClockIndicator: case Action::SwapChannels: case Action::MeterReadingSize: return 2;
     case Action::AdjustmentPopups: return AdjustmentScreenCount;
     case Action::PanDirection: case Action::MenuLeftKey: case Action::KeepScopeZoom: case Action::InvertScaleKeys: case Action::GeneratorReference:
+#if OPENOSC_BOARD == 703
+    case Action::UsbBridge: return 2;
+#endif
     case Action::AutoOffset: return 2;
     case Action::MenuContrast: return MenuContrastCount;
     case Action::HoldTime: return 3;
@@ -129,6 +138,9 @@ unsigned SettingsProperties::option(unsigned row) const {
     case Action::KeepScopeZoom: return prefs_.scope.keys.keepZoom;
     case Action::InvertScaleKeys: return prefs_.scope.keys.invertScale;
     case Action::AutoOffset: return prefs_.scope.keys.keepOffset;
+#if OPENOSC_BOARD == 703
+    case Action::UsbBridge: return prefs_.usbBridge;
+#endif
     case Action::GeneratorReference: return prefs_.generatorReference != 0;
     case Action::SwapChannels: return prefs_.swapChannels;
     case Action::AdjustmentPopups: return (prefs_.scopeAdjustmentPopups ? AdjustmentScope : 0) | (prefs_.meterAdjustmentPopups ? AdjustmentMeter : 0);
@@ -171,6 +183,9 @@ void SettingsProperties::optionName(unsigned row, unsigned index, char *output, 
     case Action::MenuContrast: text(MenuContrastNames[index % MenuContrastCount]); break;
     case Action::AdjustmentPopups: text(IdleSettings::WakeNames[index % AdjustmentScreenCount]); break;
     case Action::ClockIndicator: case Action::SwapChannels:
+#if OPENOSC_BOARD == 703
+    case Action::UsbBridge:
+#endif
     case Action::KeepScopeZoom: case Action::InvertScaleKeys: case Action::GeneratorReference: case Action::TooltipUsage: case Action::TooltipUnavailable: case Action::TooltipProgress:
     case Action::TooltipDone: case Action::TooltipAdvisory: text(index ? TextId::On : TextId::Off); break;
     case Action::HoldTime: { static constexpr const char *holds[] = {"1 s", "1.5 s", "2 s"}; std::snprintf(output, capacity, "%s", holds[index % 3]); break; }
@@ -305,6 +320,9 @@ bool SettingsProperties::choose(unsigned row, unsigned index) {
     case Action::KeepScopeZoom: prefs_.scope.keys.keepZoom = index != 0; break;
     case Action::InvertScaleKeys: prefs_.scope.keys.invertScale = index != 0; break;
     case Action::AutoOffset: prefs_.scope.keys.keepOffset = index != 0; break;
+#if OPENOSC_BOARD == 703
+    case Action::UsbBridge: prefs_.usbBridge = index != 0; break;
+#endif
     case Action::GeneratorReference: prefs_.generatorReference = index != 0; break;
     case Action::SwapChannels: prefs_.swapChannels = index; break;
     case Action::AdjustmentPopups:

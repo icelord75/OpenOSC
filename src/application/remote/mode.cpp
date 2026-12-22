@@ -7,6 +7,9 @@ namespace openosc {
 // Remote runs at RemoteClock::Mode (a real change reconnects USB like any run-mode change); the
 // user's Standalone profile stays the setting and runs again when Remote ends.
 bool ApplicationController::setRemote(bool enabled, const char *left) {
+#if OPENOSC_BOARD == 703
+    if (enabled && bridgeUi_.root) return false;
+#endif
     // Without a UI the keys are locked anyway; leaving Remote then means bringing the display up.
     if (enabled == remote_ && (enabled || uiReady_)) return true;
     if (shots_.busy() || data_.scopeRecording() || data_.dmmBusy() || data_.zeroBusy() || panel_ == Panel::InterleaveMatch) return false;

@@ -46,6 +46,9 @@ struct Preferences {
     // 0 disabled (the OTG controller stays off; Recovery's USB disk is not affected), 2 Auto (GitHub
     // #170: on while a computer is there, usb::AutoPolicy). Older files: enabled.
     static constexpr uint8_t UsbDisabled = 0, UsbEnabled = 1, UsbAuto = 2, UsbControllerCount = 3;
+#if OPENOSC_BOARD == 703
+    bool usbBridge = false;
+#endif
     uint8_t usbController = UsbEnabled;
     BodePreferences bode; // Analyze > Bode setup (GitHub #124), in the file's scope object.
     // Shape and duty in 16 bits each: the word they free holds the ZT703S AWG sample rate, S/s

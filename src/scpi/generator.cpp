@@ -3,10 +3,52 @@
 #include "openosc/generator/frequency.hpp"
 #include "openosc/generator/module_link.hpp"
 #include <cmath>
+#include <cstring>
 
 namespace openosc::scpi {
 static_assert(generator::ModuleLink::ExchangeMs < Engine::GeneratorMs, "A module exchange ends before the SCPI wait");
 bool Engine::generatorCommand(const Command &c) {
+#if OPENOSC_BOARD == 703
+    if (auto *rx = backend_.uartRx()) {
+        const bool start = Header::matches(c.header, "UART:RX:START");
+        if (start || Header::matches(c.header, "UART:RX:STOP")) {
+            if (c.query) error(-113, true);
+            else if (std::strcmp(c.argument, start ? "115200" : "")) error(-222);
+            else if (!backend_.uartReceive(start)) error(-221);
+            return true;
+        }
+        if (c.query && Header::matches(c.header, "UART:RX:STATus")) {
+            reply("%u,%u,%u,%u,%u,%u,%u,%u", unsigned(rx->fifo != nullptr), rx->queued,
+                  rx->received, rx->framing, rx->overflow, rx->lostSamples, rx->peak, rx->fault);
+            return true;
+        }
+        if (c.query && Header::matches(c.header, "UART:RX:COUNT")) {
+            reply("%u", rx->queued);
+            return true;
+        }
+        if (c.query && Header::matches(c.header, "UART:RX:READ")) {
+            if (!rx->fifo) { error(-221, true); return true; }
+            reply("#3000");
+            const unsigned n = rx->read(reinterpret_cast<uint8_t *>(response_ + 5), 300);
+            response_[2] = '0' + n / 100;
+            response_[3] = '0' + n / 10 % 10;
+            response_[4] = '0' + n % 10;
+            responseSize_ = n + 5;
+            return true;
+        }
+    }
+    if (Header::matches(c.header, "SOURce:UART:SEND")) {
+        if (c.query) error(-113, true);
+        else if (!*c.argument) error(-109);
+        else if (const int16_t e = backend_.uartSend(c.argument)) error(e);
+        return true;
+    }
+    if (Header::matches(c.header, "SOURce:UART:STATe")) {
+        if (c.query) reply("%s", backend_.uartState());
+        else error(-113);
+        return true;
+    }
+#endif
     if (arbitraryCommand(c)) return true;
     const auto match = [&](const char *pattern) { return Header::matches(c.header, pattern); };
     const bool shape = match("SOURce:FUNCtion"), frequency = match("SOURce:FREQuency"), duty = match("SOURce:PULSe:DCYCle"), output = match("OUTPut");

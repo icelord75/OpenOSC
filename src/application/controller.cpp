@@ -120,6 +120,10 @@ void ApplicationController::serviceMcuTemperature(uint32_t now) {
         CooperativeService::poll(now);
         auto &self = *static_cast<ApplicationController *>(context);
         self.data_.serviceBackground(now);
+#if OPENOSC_BOARD == 703 && (defined(OPENOSC_BRIDGE_CHAIN) || defined(OPENOSC_BRIDGE_DIAG))
+        // Retire completed GEN transfers and service the CH1 ring before TX.
+        if (self.usb_) self.usb_->renderBridgeTx();
+#endif
         self.prepareColumns();
     }, this);
     view_.waveform().columnCache(&plot::applicationColumns());
@@ -202,6 +206,10 @@ void ApplicationController::serviceMcuTemperature(uint32_t now) {
         if (prefs_.scope.decoder.enabled && !shots_.busy()) serviceDecoder(now);
         if (uiReady_ && !shots_.busy()) {
             const uint32_t start = DWT->CYCCNT;
+#if OPENOSC_BOARD == 703
+            if (bridgeUi_.root) updateBridge(now);
+            else
+#endif
             displayData(now);
             performance_.ui(DWT->CYCCNT-start);
         }
@@ -276,7 +284,18 @@ void ApplicationController::serviceMcuTemperature(uint32_t now) {
 // frame ends with the refresh: no lease stays held between loops (clock changes, SCPI).
 void ApplicationController::render() {
     rendering_ = true;
+#if OPENOSC_BOARD == 703 && defined(OPENOSC_BRIDGE_DIAG)
+    const auto started = DWT->CYCCNT;
+#endif
     display_.render();
+#if OPENOSC_BOARD == 703 && defined(OPENOSC_BRIDGE_DIAG)
+    if (bridgeUi_.root && data_.bridgeOwned() && !data_.bridgeStats().ready) {
+        const uint32_t cycles = DWT->CYCCNT - started;
+        auto &s = data_.bridgeStats();
+        ++s.renders;
+        if (cycles > s.maxCycles) s.maxCycles = cycles;
+    }
+#endif
     BootTiming::mark(BootTiming::Frame);
     rendering_ = false;
     ahead_.release();
@@ -362,6 +381,13 @@ void ApplicationController::onKeys(const KeyEvents& events, uint32_t now) {
     navigator_.repeats(events.repeat & ~events.shortPress);
     navigator_.leftStep(prefs_.menuLeftStep);
     if (shutdown_ != Shutdown::None || recoveryPending_) return;
+#if OPENOSC_BOARD == 703
+    if (bridgeUi_.root) {
+        if (events.longPress & Keypad::Relative) powerOff(now);
+        else if (!remote_ && uiReady_) bridgeKeys(events, now);
+        return;
+    }
+#endif
     meterRangeKeys(events, now); // KEY5 in the DMM: its own press, release and hold events.
     scopeAutoKeys(events, now);  // KEY5 on the Scope waveform screen: the same events, its own actions.
     if (!(events.shortPress | events.longPress | events.repeat)) return;
@@ -406,7 +432,15 @@ void ApplicationController::onKeys(const KeyEvents& events, uint32_t now) {
         if (logsClearing() || !leave) { sessionKeys(events, keys, now); return; }
     }
     if ((events.shortPress | events.longPress) & Keypad::Mode) {
+#if OPENOSC_BOARD == 703
+        if ((events.shortPress & Keypad::Mode) && opensBridge(state_.mode, prefs_.usbBridge)) {
+            openBridge(now);
+            return;
+        }
+        const auto target = events.shortPress & Keypad::Mode ? tapMode(state_.mode, prefs_.usbBridge) : heldMode(state_.mode);
+#else
         const auto target = events.shortPress & Keypad::Mode ? nextMode(state_.mode) : heldMode(state_.mode);
+#endif
         if (selectMode(target, now) == ModeChange::Refused) view_.notify(Tooltip::Critical, tr(TextId::MsgCannotSwitchMeasurementHardware),now);
         return;
     }

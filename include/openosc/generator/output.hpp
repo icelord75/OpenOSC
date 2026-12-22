@@ -3,6 +3,7 @@
 #include "openosc/platform/resources.hpp"
 
 namespace openosc::generator {
+struct BridgeTx;
 // Whom the DAC stream's bus load concerns (Q-14): told before the stream's first BDMA request, on
 // every start (enable, a configure or retime while enabled). False keeps the stream off (Busy).
 class BusClient {
@@ -20,6 +21,24 @@ public:
     bool enable();
     void disable();
     void service();
+    int16_t uartSend(const char *hex);
+    const char *uartState() const;
+    // DataAccess holds the combined jack/BDMA lease until stopBridge succeeds.
+    bool bridgeAvailable() const {
+        return !bridgeActive_ && !enabled_ && !sending_ && !lease_.valid() &&
+               banks_.staged() == ArbitraryBanks::None;
+    }
+    bool beginBridge(const PeripheralLease &lease);
+    bool stopBridge();
+    bool bridgeReady() const { return bridgeActive_ && status_ == DataStatus::Ok; }
+    bool prepareBridge(const uint8_t *bytes, unsigned count);
+    bool launchBridge();
+#ifdef OPENOSC_BRIDGE_CHAIN
+    bool prepareChain(BridgeTx &tx, unsigned slot, const uint8_t *bytes, unsigned count);
+#endif
+#ifdef OPENOSC_BRIDGE_DIAG
+    bool restartTimes(uint32_t &end, uint32_t &next) const;
+#endif
     // The calibration reference (GitHub #32) while the output is OFF: `allowed` is the instrument's
     // policy each pass (DataAccess::referenceAllowed: Scope, nothing stopping or calibrating, the jack
     // not the DMM serial output's). It runs TIM13 only (no DAC, no BDMA: no bus load) on a lease of the
@@ -39,17 +58,17 @@ public:
     bool retime(bool enable) { readClock(); configured_ = false; return !enable || this->enable(); }
     // A run-mode change: TIM6/TIM13 run from PLL1, so the output stops and retime() plans it again.
     bool suspendForClock() { const bool held = referenceHeld_; disable(); referenceHeld_ = held; return !enabled_; }
-    bool clockBusy() const { return false; }
-    bool offConfirmed() const { return !enabled_; } // The DAC/PWM halted is off.
+    bool clockBusy() const { return bridgeActive_ || sending_; }
+    bool offConfirmed() const { return !enabled_ && !bridgeActive_; } // The DAC/PWM halted is off.
     // Started and running: not after a halt that failed (BDMA would not stop: the state is unknown).
     bool onConfirmed() const { return enabled_ && status_ == DataStatus::Ok; }
     bool enabled() const { return enabled_; }
-    bool busy() const { return false; }
+    bool busy() const { return sending_; }
     bool recovering() const { return false; } // No retries of its own: a start goes through or is refused at once.
     // BDMA to the DAC shares the AHB with the GPIOD reads: at full speed requests are lost and the
     // record overruns at no fixed DAC rate (1 kHz fails, 1.5 kHz does not), so capture slows down
     // whenever the DAC streams. PWM output needs no DMA.
-    bool loadsBus() const { return enabled_ && !plan_.pwm; }
+    bool loadsBus() const { return bridgeActive_ || (enabled_ && !plan_.pwm); }
     DataStatus status() const { return status_; }
     const Settings &settings() const { return settings_; }
     const OutputPlan &plan() const { return plan_; }
@@ -74,10 +93,18 @@ public:
     const uint16_t *arbitrarySamples() const { return banks_.samples(); } // points() codes; null: none.
 
 private:
+    bool sending_ = false, sent_ = false;
     bool readClock();
     bool replan(const Settings &settings); // configure() without its same-settings shortcut.
     unsigned playing() const { return enabled_ && !plan_.pwm ? activeBank_ : ArbitraryBanks::None; }
-    bool apply();
+    bool apply() { return apply(plan_, activeBank_); }
+    bool apply(const OutputPlan &plan, unsigned bank);
+    bool pauseDac();
+    void armBurst(const uint16_t *burst, unsigned count, uint16_t high);
+    bool launchBurst();
+    bool bridgeActive_ = false, prepared_ = false;
+    unsigned bridgeBank_ = 0;
+    uint32_t burstAt_ = 0;
     bool halt();
     void releaseStopped();
     bool startReference();

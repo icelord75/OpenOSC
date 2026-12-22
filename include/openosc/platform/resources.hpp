@@ -11,6 +11,9 @@ class PeripheralLease {
     PeripheralLease(const PeripheralLease &) = delete;
     PeripheralLease &operator=(const PeripheralLease &) = delete;
     bool valid() const { return owner_ != nullptr; }
+    bool covers(const PeripheralResources &owner, uint32_t mask) const {
+        return owner_ == &owner && (mask_ & mask) == mask;
+    }
     void release();
 
   private:

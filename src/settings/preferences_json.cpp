@@ -144,6 +144,10 @@ bool PreferencesJson::parse(const char *input, size_t bytes, Preferences &output
         candidate.batteryGainPermille = int8_t(gain); candidate.batteryOffsetMv = int16_t(offset);
     }
     const auto usb = root["usb"].as<JsonObjectConst>();
+#if OPENOSC_BOARD == 703
+    if (usb.containsKey("bridge") && !usb["bridge"].is<bool>()) return false;
+    candidate.usbBridge = usb["bridge"] | false;
+#endif
     if (usb.containsKey("controller")) {
         const char *name = usb["controller"].is<const char *>() ? usb["controller"].as<const char *>() : "";
         unsigned index = 0;
@@ -300,6 +304,9 @@ size_t PreferencesJson::encode(const Preferences &values, char *output, size_t c
     document["power"]["battery_gain_permille"] = int(values.batteryGainPermille);
     document["power"]["battery_offset_mv"] = int(values.batteryOffsetMv);
     if (values.idle.wake != IdleSettings::Wake::Off) document["power"]["wake"] = IdleSettings::WakeKeys[unsigned(values.idle.wake)];
+#if OPENOSC_BOARD == 703
+    if (values.usbBridge) document["usb"]["bridge"] = true;
+#endif
     document["usb"]["controller"] = usbControllers[values.usbController];
     // companion: Wireless Module retention. Written only when it differs from the defaults (power off,
     // mode off, none fitted), so default settings and older files stay unchanged.

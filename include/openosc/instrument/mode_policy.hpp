@@ -10,4 +10,13 @@ constexpr MeasurementMode nextMode(MeasurementMode mode) {
 constexpr MeasurementMode heldMode(MeasurementMode mode) {
     return mode == MeasurementMode::Generator ? MeasurementMode::Multimeter : MeasurementMode::Generator;
 }
+#if OPENOSC_BOARD == 703
+// The fourth screen is transient. It never indexes per-instrument arrays.
+constexpr bool opensBridge(MeasurementMode current, bool enabled) {
+    return enabled && current == MeasurementMode::Generator;
+}
+constexpr MeasurementMode tapMode(MeasurementMode current, bool enabled) {
+    return enabled && current == MeasurementMode::Multimeter ? MeasurementMode::Generator : nextMode(current);
+}
+#endif
 } // namespace openosc
