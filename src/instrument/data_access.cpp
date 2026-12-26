@@ -128,7 +128,7 @@ bool DataAccess::activate(MeasurementMode view) {
     return activateScope();
 }
 void DataAccess::applyMeterPower(bool enabled) {
-    if (parallel_) {
+    if (sharedMeterPower()) {
         frontend_.scopeMeterPower(enabled);
     } else if (enabled) {
         // Keep the ZT706S module enabled until it acknowledges the zero frame on leaving Scope.
@@ -166,6 +166,9 @@ bool DataAccess::startMeter() {
 }
 bool DataAccess::setParallel(bool enabled, MeasurementMode view) {
     if (enabled == parallel_) return true;
+#if OPENOSC_BOARD == 703 && !defined(OPENOSC_GD32H737)
+    if (detectOwned_) return false; // SYST:PAR must not replace the private Roll capture.
+#endif
     if (!active_ || stopping_ || clockSuspended_ || zeroBusy()) return false;
     if (enabled) {
         if (exitToVoltage_.active() && uart_.txStatus() == DataStatus::Busy) return false;

@@ -5,11 +5,55 @@
 #include "openosc/platform/dma_memory.hpp"
 #include "usbd_ctlreq.h"
 #include "usbd_ioreq.h"
+#if OPENOSC_BOARD == 703 && !defined(OPENOSC_GD32H737)
+#include "openosc/usb/uart_bridge.hpp"
+#include "openosc/platform/board.hpp"
+#endif
 #include <algorithm>
 #include <cstring>
 
 namespace openosc::usb {
 InstrumentClass instrument OPENOSC_DMA_DATA;
+#if OPENOSC_BOARD == 703 && !defined(OPENOSC_GD32H737)
+volatile bool bridgeFormat = true;
+volatile uint32_t bridgeHostRate = 115200;
+volatile bool bridgeSelected = false;
+BridgeCoding bridgeCoding;
+#ifdef OPENOSC_BRIDGE_CHAIN
+static void publishCoding() {
+    const uint32_t rate = bridgeCoding.reported;
+    bridgeHostRate = rate;
+    bridgeFormat = true;
+    auto *p = instrument.lineCoding;
+    for (unsigned i=0; i<4; ++i) p[i] = uint8_t(rate >> (8*i));
+    UartFrame{bridgeCoding.reportedFrame}.write(p);
+}
+void beginCoding(unsigned baud, bool pc, UartFrame frame) {
+    bridgeCoding.begin(baud,pc,frame);
+    publishCoding();
+}
+void finishCoding(bool ok) {
+    bridgeCoding.finish(ok);
+    if (ok) {
+        publishCoding();
+        USBD_CtlSendStatus(&usbDevice);
+    } else USBD_CtlError(&usbDevice,&usbDevice.request);
+}
+bool bridgeControlOut(USBD_HandleTypeDef *dev) {
+    const auto &r = dev->request;
+    if (!bridgeSelected || dev->ep0_state != USBD_EP0_DATA_OUT || r.bmRequest != 0x21 ||
+        r.bRequest != 0x20 || r.wIndex != 1 || r.wLength != 7 || r.wValue) return false;
+    const auto result = bridgeCoding.request(instrument.lineCoding,USBD_LL_GetRxDataSize(dev,0),
+                                             Board::milliseconds());
+    if (result == BridgeCoding::Result::Accept) {
+        publishCoding(); // Repeated SET, or advisory in Manual.
+        USBD_CtlSendStatus(dev);
+    } else if (result == BridgeCoding::Result::Reject) USBD_CtlError(dev,&dev->request);
+    // Pending: main poll owns the status handshake until SETUP/reset or finishCoding.
+    return true;
+}
+#endif
+#endif
 namespace {
 uint8_t configuration[] OPENOSC_DMA_DATA = {
     9,2,98,0,3,1,4,0xc0,50,
@@ -27,6 +71,9 @@ uint8_t qualifier[] OPENOSC_DMA_DATA = {10,6,0,2,0xef,2,1,64,1,0};
 uint8_t *config(uint16_t *size) { *size = sizeof configuration; return configuration; }
 uint8_t *qualify(uint16_t *size) { *size = sizeof qualifier; return qualifier; }
 void resetSerialSession() {
+#ifdef OPENOSC_BRIDGE_CHAIN
+    generator::invalidateBridgeTx();
+#endif
     instrument.clearMask|=2;
     auto &pipe=instrument.pipes[1];
     // DTR changes only the byte-stream session. Flushing OUT3 flushes the
@@ -35,6 +82,9 @@ void resetSerialSession() {
     if (pipe.receiveReady) receive(1);
 }
 uint8_t init(USBD_HandleTypeDef *dev, uint8_t) {
+#ifdef OPENOSC_BRIDGE_CHAIN
+    generator::invalidateBridgeTx();
+#endif
     for (uint8_t ep : {uint8_t(1),uint8_t(3)}) {
         if (USBD_LL_OpenEP(dev, ep, USBD_EP_TYPE_BULK,64) != USBD_OK || USBD_LL_OpenEP(dev,ep | 0x80,USBD_EP_TYPE_BULK,64) != USBD_OK) return USBD_FAIL;
         dev->ep_out[ep].is_used = dev->ep_in[ep].is_used = 1;
@@ -51,6 +101,12 @@ uint8_t init(USBD_HandleTypeDef *dev, uint8_t) {
     return USBD_OK;
 }
 uint8_t deinit(USBD_HandleTypeDef *dev, uint8_t) {
+#ifdef OPENOSC_BRIDGE_CHAIN
+    generator::invalidateBridgeTx();
+#endif
+#ifdef OPENOSC_BRIDGE_CHAIN
+    bridgeCoding.abort();
+#endif
     instrument.configured = false; ++instrument.generation;
     tmcRecovery.reset(instrument.generation); // Bus reset or a new configuration (4.2.1.1, rule 7).
     for (uint8_t ep : {uint8_t(1),uint8_t(3)}) {
@@ -60,6 +116,22 @@ uint8_t deinit(USBD_HandleTypeDef *dev, uint8_t) {
     USBD_LL_CloseEP(dev,0x82); dev->ep_in[2].is_used = 0;
     return USBD_OK;
 }
+#if OPENOSC_BOARD == 703 && !defined(OPENOSC_GD32H737)
+uint8_t controlReceived(USBD_HandleTypeDef *dev) {
+    const auto &r = dev->request;
+    if (r.bmRequest == 0x21 && r.bRequest == 0x20 && r.wIndex == 1 && r.wLength == 7) {
+        bridgeHostRate = BridgeRate::hostRate(instrument.lineCoding, USBD_LL_GetRxDataSize(dev, 0));
+        const bool supported = bridgeHostRate != 0;
+        if (bridgeFormat != supported) {
+            if (bridgeSelected) resetSerialSession();
+            bridgeFormat = supported;
+        }
+    }
+    return USBD_OK;
+}
+#else
+constexpr auto controlReceived = nullptr;
+#endif
 uint8_t setup(USBD_HandleTypeDef *dev, USBD_SetupReqTypedef *r) {
     // The core has already cleared HALT and armed the status stage. Resetting the
     // transport here would flush the RX FIFO shared with EP0 and the other interface.
@@ -79,10 +151,17 @@ uint8_t setup(USBD_HandleTypeDef *dev, USBD_SetupReqTypedef *r) {
     }
     if ((r->bmRequest & USB_REQ_TYPE_MASK) != USB_REQ_TYPE_CLASS) return fail();
     if (r->wIndex == 1 && (r->bmRequest & 31) == USB_REQ_RECIPIENT_INTERFACE) {
-        if (r->bRequest == 0x21 && r->bmRequest == 0xa1 && r->wLength == 7) {
+        if (r->bRequest == 0x21 && r->bmRequest == 0xa1 && !r->wValue && r->wLength == 7) {
+#ifdef OPENOSC_BRIDGE_CHAIN
+            // EP0 shares one packet buffer. Never echo an aborted or rejected SET.
+            if (bridgeSelected) publishCoding();
+#endif
             USBD_CtlSendData(dev,instrument.lineCoding,7); return USBD_OK;
         }
-        if (r->bRequest == 0x20 && r->bmRequest == 0x21 && r->wLength == 7) { USBD_CtlPrepareRx(dev,instrument.lineCoding,7); return USBD_OK; }
+        if (r->bRequest == 0x20 && r->bmRequest == 0x21 && !r->wValue && r->wLength == 7) {
+            USBD_CtlPrepareRx(dev,instrument.lineCoding,7);
+            return USBD_OK;
+        }
         if (r->bRequest == 0x22 && r->bmRequest == 0x21 && !r->wLength) {
             const bool dtr = r->wValue & 1; if (dtr != instrument.dtr) resetSerialSession();
             instrument.dtr = dtr; return USBD_OK;
@@ -162,5 +241,5 @@ bool transmit(unsigned index, size_t size, uint32_t generation) {
     if (USBD_LL_Transmit(&usbDevice,index ? 0x83 : 0x81,pipe.transmit,size) != USBD_OK) { pipe.transmitBusy = false; return false; }
     return true;
 }
-USBD_ClassTypeDef instrumentClass = {init,deinit,setup,nullptr,nullptr,dataIn,dataOut,nullptr,nullptr,nullptr,config,config,config,qualify};
+USBD_ClassTypeDef instrumentClass = {init,deinit,setup,nullptr,controlReceived,dataIn,dataOut,nullptr,nullptr,nullptr,config,config,config,qualify};
 } // namespace openosc::usb

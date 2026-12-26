@@ -7,6 +7,9 @@ namespace openosc {
 // Remote keeps the profile that runs, and a host may change it as in Standalone. The HSI fallback has
 // no USB data: no Remote on it.
 bool ApplicationController::setRemote(bool enabled, const char *left) {
+#if OPENOSC_BOARD == 703 && !defined(OPENOSC_GD32H737)
+    if (enabled && bridgeUi_.root) return false;
+#endif
     // Without a UI the keys are locked anyway; leaving Remote then means bringing the display up.
     if (enabled == remote_ && (enabled || uiReady_)) return true;
     if (recorder_ || shots_.busy() || data_.scopeRecording() || data_.dmmBusy() || data_.zeroBusy() || panel_ == Panel::InterleaveMatch) return false;

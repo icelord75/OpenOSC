@@ -1,4 +1,10 @@
 #pragma once
+#include "openosc/bridge_rate.hpp"
+#include "openosc/acquisition/uart_rx.hpp"
+#if OPENOSC_BOARD == 703 && !defined(OPENOSC_GD32H737)
+#include "openosc/usb/uart_bridge.hpp"
+#include "openosc/bridge_detect.hpp"
+#endif
 #include "openosc/instrument/frame_hosts.hpp"
 #include "openosc/acquisition/analysis.hpp"
 #include "openosc/acquisition/trigger_level.hpp"
@@ -46,6 +52,25 @@
 namespace openosc {
 class DataAccess : private calibration::ZeroInstrument, private generator::BusClient, private StorageAdmission::Capture {
   public:
+#if OPENOSC_BOARD == 703 && !defined(OPENOSC_GD32H737)
+    UartRx rx;
+    BridgeRate bridgeRate;
+    bool uartReceive(bool start);
+    bool bridgeAvailable() const;
+    bool beginBridge() { return beginBridgeCapture(false); }
+    BridgeDetect detect;
+    void startDetect();
+    bool cancelDetect();
+    bool detectOwned() const { return detectOwned_; }
+    bool bridgeQuiet(uint32_t now);
+    bool bridgeTailHigh() const;
+    bool endBridge();
+    bool bridgeOwned() const { return bridgeLease_.valid(); }
+    usb::UartBridge *bridgeStream();
+#ifdef OPENOSC_BRIDGE_DIAG
+    usb::UartBridge::Statistics &bridgeStats() { return bridge_.stats; }
+#endif
+#endif
     explicit DataAccess(Filesystem &fs);
     ~DataAccess() { StorageAdmission::detach(this); }
     DataAccess(const DataAccess &) = delete;
@@ -363,8 +388,13 @@ class DataAccess : private calibration::ZeroInstrument, private generator::BusCl
     // The ZT706S module's OFF frame goes out first (bounded: ModuleLink::ExchangeMs). Ready also
     // when it was not acknowledged: power off, restart and Recovery do not hang on the module;
     // generatorOffConfirmed() says which, and the next boot sends OFF again.
-    bool shutdownReady() const { return stopping_ && !dmmClosing_ && !recorder_.busy() && !logger_.active() && !session_.active() &&
-                                         !generator_.busy(); }
+    bool shutdownReady() const {
+#if OPENOSC_BOARD == 703 && !defined(OPENOSC_GD32H737)
+        if (bridgeOwned()) return false; // Power-off storage verification borrows Bank 1.
+#endif
+        return stopping_ && !dmmClosing_ && !recorder_.busy() && !logger_.active() && !session_.active() &&
+               !generator_.busy();
+    }
     bool generatorOffConfirmed() const { return generator_.offConfirmed(); }
     DataStatus status() const { return status_; }
     uint64_t nowUs() const { return timeUs_; }
@@ -457,6 +487,14 @@ class DataAccess : private calibration::ZeroInstrument, private generator::BusCl
     void serviceStreams(uint32_t now);
     bool startMeter();
     bool startMeterUart();
+    // Private Detect can share the front end without exposing Parallel to SCPI.
+    bool sharedMeterPower() const {
+#if OPENOSC_BOARD == 703 && !defined(OPENOSC_GD32H737)
+        return parallel_ || detectFromMeter();
+#else
+        return parallel_;
+#endif
+    }
     void applyMeterPower(bool enabled);
     void reportMeterStatus(DataStatus status) { if (!parallel_) status_ = status; }
     // The calibration reference follows the user's setting and the Scope's current operating state.
@@ -491,6 +529,19 @@ class DataAccess : private calibration::ZeroInstrument, private generator::BusCl
     bool dmmClosing_ = false;
     uint32_t dmmCloseDeadline_ = 0;
     PeripheralResources resources_;
+#if OPENOSC_BOARD == 703 && !defined(OPENOSC_GD32H737)
+    PeripheralLease bridgeLease_;
+    usb::UartBridge bridge_;
+    bool bridgeStopping_ = false, detectOwned_ = false;
+    bool bridgeScopeOverride_ = false; // Held until RX DMA has stopped, including retries.
+    bool detectFromMeter() const { return detectOwned_ && beforeBridgeMode_==MeasurementMode::Multimeter; }
+    bool beginBridgeCapture(bool listening);
+    void collectDetect();
+    ScopeRequest beforeBridge_;
+    MeasurementMode beforeBridgeMode_ = MeasurementMode::Oscilloscope;
+    bool startUartCapture(unsigned baud = 115200, uint8_t frame = 0);
+    bool setUartReceive(bool start);
+#endif
     // Puts a changed calibration in force: a running capture restarts at once (both caches see the
     // offsets' generation; the description takes gain and interleave); in HOLD the next RUN does.
     void calibrationChanged();

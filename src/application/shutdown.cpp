@@ -157,6 +157,9 @@ bool ApplicationController::ShutdownSteps::resume() {
     return result.resumed;
 }
 void ApplicationController::requestShutdown(uint32_t now) {
+#if OPENOSC_BOARD == 703 && !defined(OPENOSC_GD32H737)
+    if (bridgeUi_.root && !closeBridge(now)) return;
+#endif
     if (recoveryPending_ && confirmAction_ == ShutdownAction::Recovery) return; // An earlier Recovery dialog can still be open.
     if (panel_ == Panel::Bode) finishBode(now, Tooltip::Done, nullptr); // Every source of a shutdown: the sweep ends, restored.
     ShutdownSteps steps(*this);

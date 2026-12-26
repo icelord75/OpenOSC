@@ -2,6 +2,9 @@
 
 namespace openosc {
 ClockSuspend DataAccess::suspendClockUsers() {
+#if OPENOSC_BOARD == 703 && !defined(OPENOSC_GD32H737)
+    if (detectOwned()) return ClockSuspend::Busy;
+#endif
     if (clockSuspended_) return ClockSuspend::Suspended;
     revokeBackground(); // The background readers yield, as for any change; they ask again.
     inspected_.release(); // DataAccess's own trigger inspection lease, renewed each poll.

@@ -212,6 +212,21 @@ uint32_t InstrumentBackend::operationTimeoutMs() const {
 }
 DataStatus InstrumentBackend::operationStatus() const { return application_.data_.dmmCommandStatus(); }
 generator::Snapshot InstrumentBackend::generator() const { return application_.data_.generator().snapshot(); }
+#if OPENOSC_BOARD == 703 && !defined(OPENOSC_GD32H737)
+UartRx *InstrumentBackend::uartRx() {
+    return application_.data_.bridgeOwned() ? nullptr : &application_.data_.rx;
+}
+bool InstrumentBackend::uartReceive(bool start) {
+    if (start && application_.bodeOwns()) return false;
+    return application_.data_.uartReceive(start);
+}
+int16_t InstrumentBackend::uartSend(const char *hex) {
+    auto &a = application_;
+    if (a.bodeOwns() || a.data_.zeroBusy()) return -221;
+    return a.data_.generator().uartSend(hex);
+}
+const char *InstrumentBackend::uartState() const { return application_.data_.generator().uartState(); }
+#endif
 bool InstrumentBackend::configureGenerator(const generator::Settings &s) {
     return !application_.bodeOwns() && application_.applyGenerator(s,Board::milliseconds());
 }

@@ -11,7 +11,7 @@ bool DataAccess::meterStarting() const {
     return !latest.sequence || latest.timestampUs < dmmActivatedAtUs_ || dmm::Functions::starting(latest);
 }
 void DataAccess::followMeterGenerator() {
-    if (!active_ || stopping_ || parallel_ || watchdog_.off() || !meterEnabled()) return;
+    if (!active_ || stopping_ || sharedMeterPower() || watchdog_.off() || !meterEnabled()) return;
     const uint16_t bits = generator::controlBits(generator_.offConfirmed());
     if (bits == meterGeneratorBits_) return;
     if (!bits && meterStarting()) return; // No supply change while the DMM chip starts (#737).
@@ -60,7 +60,8 @@ OPENOSC_GD32_HOT_CODE("service") void DataAccess::serviceStreams(uint32_t now) {
     StorageAdmission::service(now); // A NOR SPI stop that failed is tried again: the barrier goes once it holds.
 #if OPENOSC_BOARD == 703 && !defined(OPENOSC_GD32H737)
     const bool parkIdle = initialized_ && active_ && !stopping_ && !clockSuspended_ && !zeroBusy() && !serial_.enabled();
-    generator_.reference(referenceAllowed(), parkIdle);
+    const bool jackFree = !bridgeOwned();
+    generator_.reference(jackFree && referenceAllowed(), jackFree && parkIdle);
 #else
     generator_.reference(referenceAllowed()); // Let the Scope reference replace a queued boot OFF before transmission.
 #endif
@@ -83,6 +84,10 @@ void DataAccess::serviceBackground(uint32_t now) {
 }
 void DataAccess::poll(uint32_t now) {
     serviceStreams(now);
+#if OPENOSC_BOARD == 703 && !defined(OPENOSC_GD32H737)
+    // Detect has no USB BridgeSession to retry a delayed DMA stop.
+    if (detectOwned_ && !detect.listening()) endBridge();
+#endif
     if (active_ && !stopping_ && meterEnabled()) {
         if (receiveErrors_ != uart_.errors() || receiveOverflows_ != uart_.overflows()) {
             framer_.reset();

@@ -31,6 +31,12 @@ public:
     void reset(); // Bus clear/disconnect drops the session, never the acquisition.
     // The session changes hands (InstrumentUsb lends the CDC engine to the wireless link): after reset().
     void transport(Transport transport) { transport_ = transport; }
+    bool canDetach() const {
+        return !parser_.hasInput() && !inputPending_ && !inputHeld_ && !available() && !more() &&
+               !fileBinary_ && !fileClosePending_ && !upload_ && !measuring_ && !waitingDecode_ &&
+               !waitingWaveform_ && !waitingReading_ && !waitingOperation_ && !waitingGenerator_ &&
+               completion_ == Completion::None;
+    }
     bool usbSession() const { return transport_ == Transport::Usb; }
     // USBTMC aborts drop one direction only: the command being received, or the pending output
     // (response, waveform block, a waiting *OPC?/reading/waveform). Errors and settings stay.

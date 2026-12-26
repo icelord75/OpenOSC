@@ -134,6 +134,10 @@ if image_kind == "application":
     env.Append(LINKFLAGS=[f"-Wl,--defsym=__openosc_flash_end=0x{board.flash_end:08X}"])
     env.Append(LIBS=["m"])
     version = (root / "VERSION").read_text().strip()
+    if board.model == 703 and not gd32:
+        env.Append(CPPDEFINES=["OPENOSC_BRIDGE_CHAIN"])
+    if board.model == 703 and not gd32 and "OPENOSC_BRIDGE_TMC" in os.environ.get("PLATFORMIO_BUILD_FLAGS", ""):
+        version += "-dbg"
     env.Append(CPPDEFINES=[("OPENOSC_VERSION", '\\"' + version + '\\"')])
 
     def package_application(source, target, env):

@@ -1,4 +1,7 @@
 #pragma once
+#ifdef OPENOSC_BRIDGE_TMC
+#include "openosc/usb/bridge_debug.hpp"
+#endif
 #include "openosc/scpi/engine.hpp"
 
 namespace openosc::scpi {
@@ -6,6 +9,9 @@ namespace openosc::scpi {
 class Tmc {
 public:
     explicit Tmc(Engine &engine) : engine_(engine) {}
+#ifdef OPENOSC_BRIDGE_TMC
+    usb::DebugRouter<Engine> &router() { return engine_; }
+#endif
     bool feed(uint8_t byte, uint32_t now);
     void poll(uint32_t now) { if (ending_ && engine_.endMessage(now)) ending_ = false; }
     size_t packet(uint8_t *output, size_t capacity); // Whole FS packets; final chunk includes padding.
@@ -33,7 +39,11 @@ public:
     void retract();
 private:
     bool header();
+#ifdef OPENOSC_BRIDGE_TMC
+    usb::DebugRouter<Engine> engine_;
+#else
     Engine &engine_;
+#endif
     uint32_t generation_ = 0; // The engine's output this transfer reads (outputGeneration).
     uint8_t header_[12]{}, reply_[12]{};
     unsigned headerBytes_ = 0, replyAt_ = 12, padding_ = 0, outputPadding_ = 0;

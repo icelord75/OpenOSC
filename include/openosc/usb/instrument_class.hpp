@@ -1,4 +1,5 @@
 #pragma once
+#include "openosc/usb/bridge_coding.hpp"
 #include "openosc/platform/critical_section.hpp"
 #ifndef OPENOSC_GD32H737
 #include "usbd_core.h"
@@ -19,10 +20,19 @@ struct InstrumentClass {
     volatile uint32_t generation = 0, clearMask = 0;
     alignas(4) uint8_t control[24]{};
     // A host can send a full EP0 packet even for a seven-byte CDC request.
-    alignas(4) uint8_t lineCoding[64] = {0x00,0xc2,0x01,0,0,0,8,0};
+    alignas(4) uint8_t lineCoding[64] = {0,0xc2,1,0,0,0,8,0};
     bool dtr = false;
 };
 extern InstrumentClass instrument;
+#if OPENOSC_BOARD == 703 && !defined(OPENOSC_GD32H737)
+extern volatile bool bridgeFormat;
+extern volatile uint32_t bridgeHostRate;
+extern volatile bool bridgeSelected;
+extern BridgeCoding bridgeCoding;
+void beginCoding(unsigned baud, bool pc, UartFrame frame);
+bool bridgeControlOut(USBD_HandleTypeDef *dev);
+void finishCoding(bool ok);
+#endif
 #ifndef OPENOSC_GD32H737
 extern USBD_ClassTypeDef instrumentClass;
 extern USBD_DescriptorsTypeDef instrumentDescriptors;

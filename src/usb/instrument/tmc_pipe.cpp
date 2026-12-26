@@ -43,6 +43,13 @@ void TmcPipe::finish(uint32_t now, uint32_t generation, uint32_t epoch) {
 }
 void TmcPipe::input(uint32_t now, uint32_t generation) {
     // Held for a split: the buffer stays as received; never re-armed once an INITIATE was accepted.
+#if OPENOSC_BOARD == 703 && !defined(OPENOSC_GD32H737)
+    // Keep the CLEAR/ABORT state machine alive, but never feed a command to the parser.
+    if (blocked_) {
+        if (pipe().receiveReady && !recovery_.holdsBulkOut()) haltTmcOut(generation);
+        return;
+    }
+#endif
     consume(0, generation, [&] { return !recovery_.holdsBulkOut(); }, [&](uint8_t byte) { return tmc_.feed(byte, now); });
 }
 void TmcPipe::output(uint32_t generation) {

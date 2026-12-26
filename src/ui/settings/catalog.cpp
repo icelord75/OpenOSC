@@ -100,6 +100,9 @@ constexpr SettingsEntry files[] = {
 };
 constexpr SettingsEntry usb[] = {
     {TextId::SettingsUsbController, Action::UsbController},
+#if OPENOSC_BOARD == 703 && !defined(OPENOSC_GD32H737)
+    {TextId::Count, Action::UsbBridge},
+#endif
     {TextId::SettingsUsbRemote, Action::UsbRemote},
     {TextId::Back, Action::Back},
 };

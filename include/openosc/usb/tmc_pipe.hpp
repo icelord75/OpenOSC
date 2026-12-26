@@ -14,6 +14,9 @@ namespace openosc::usb {
 class TmcPipe final : private TmcRecovery::Target {
 public:
     TmcPipe(scpi::Tmc &tmc, scpi::Engine &engine, TmcRecovery &recovery) : tmc_(tmc), engine_(engine), recovery_(recovery) {}
+#if OPENOSC_BOARD == 703 && !defined(OPENOSC_GD32H737)
+    void blockCommands(bool block) { blocked_ = block; }
+#endif
     // service(): background pass (inside FAT waits), never the engine's commands; dispatch(): main poll.
     void service(uint32_t now, uint32_t generation, TmcRecovery::Port &port);
     void dispatch(uint32_t now, uint32_t generation, TmcRecovery::Port &port);
@@ -33,6 +36,9 @@ private:
     bool shortPending() const override { return tmc_.needsZlp(); }
     uint32_t bulkOutBytes() const override { return tmc_.bulkOutBytes(); }
     uint32_t bulkInBytes() const override { return tmc_.bulkInBytes(); }
+#if OPENOSC_BOARD == 703 && !defined(OPENOSC_GD32H737)
+    bool blocked_ = false;
+#endif
     scpi::Tmc &tmc_;
     scpi::Engine &engine_;
     TmcRecovery &recovery_;

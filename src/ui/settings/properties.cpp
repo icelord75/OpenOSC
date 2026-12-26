@@ -58,6 +58,10 @@ PropertyKind SettingsProperties::kind(unsigned row) const {
     switch (entry.action) {
     case Action::Brightness: case Action::BatteryGain: case Action::BatteryOffset: return PropertyKind::Number;
     case Action::SwapChannels: case Action::KeepScopeZoom:
+#if OPENOSC_BOARD == 703 && !defined(OPENOSC_GD32H737)
+    case Action::UsbBridge:
+#endif
+
     case Action::InvertScaleKeys: case Action::ChannelMenuCycle: case Action::GeneratorReference: return PropertyKind::Toggle;
     case Action::AdjustmentPopups: case Action::ShowFps: case Action::ClockIndicator: case Action::PanDirection: case Action::MenuLeftKey: case Action::MenuContrast: case Action::HoldTime:
     case Action::BatteryDisplay: case Action::BatteryColor: case Action::RunProfile: case Action::BufferSize:
@@ -76,6 +80,9 @@ PropertyKind SettingsProperties::kind(unsigned row) const {
 }
 TextId SettingsProperties::nameId(unsigned row) const { return menu_.entry(row).name; }
 void SettingsProperties::name(unsigned row, char *output, size_t capacity) const {
+#if OPENOSC_BOARD == 703 && !defined(OPENOSC_GD32H737)
+    if (action(row) == Action::UsbBridge) { utf8::copy(output, capacity, "USB-UART Bridge"); return; }
+#endif
     if (const unsigned key = guideRow(action(row)); key < KeyGuide::Rows) KeyGuide::name(key, output, capacity); // The key as printed.
     else PropertyList::name(row, output, capacity);
 }
@@ -87,6 +94,10 @@ unsigned SettingsProperties::options(unsigned row) const {
     case Action::ShowFps: return 3;
     case Action::ClockIndicator: case Action::SwapChannels: return 2;
     case Action::AdjustmentPopups: return AdjustmentScreenCount;
+#if OPENOSC_BOARD == 703 && !defined(OPENOSC_GD32H737)
+    case Action::UsbBridge:
+#endif
+
     case Action::PanDirection: case Action::MenuLeftKey: case Action::KeepScopeZoom:
     case Action::InvertScaleKeys: case Action::ChannelMenuCycle: case Action::GeneratorReference:
     case Action::AutoOffset: case Action::ScaleSteps: return 2;
@@ -119,6 +130,10 @@ unsigned SettingsProperties::option(unsigned row) const {
     case Action::InvertScaleKeys: return prefs_.scope.keys.invertScale;
     case Action::ChannelMenuCycle: return prefs_.scope.keys.channelMenuCycle;
     case Action::AutoOffset: return prefs_.scope.keys.keepOffset;
+#if OPENOSC_BOARD == 703 && !defined(OPENOSC_GD32H737)
+    case Action::UsbBridge: return prefs_.usbBridge;
+#endif
+
     case Action::ScaleSteps: return prefs_.scope.keys.allScaleSteps;
     case Action::GeneratorReference: return prefs_.generatorReference != 0;
     case Action::SwapChannels: return prefs_.swapChannels;
@@ -163,6 +178,10 @@ void SettingsProperties::optionName(unsigned row, unsigned index, char *output, 
     case Action::MenuContrast: text(MenuContrastNames[index % MenuContrastCount]); break;
     case Action::AdjustmentPopups: text(IdleSettings::WakeNames[index % AdjustmentScreenCount]); break;
     case Action::ClockIndicator: case Action::SwapChannels:
+#if OPENOSC_BOARD == 703 && !defined(OPENOSC_GD32H737)
+    case Action::UsbBridge:
+#endif
+
     case Action::KeepScopeZoom: case Action::InvertScaleKeys: case Action::ChannelMenuCycle:
     case Action::GeneratorReference: case Action::TooltipUsage: case Action::TooltipUnavailable: case Action::TooltipProgress:
     case Action::TooltipDone: case Action::TooltipAdvisory: text(index ? TextId::On : TextId::Off); break;
@@ -293,6 +312,10 @@ bool SettingsProperties::choose(unsigned row, unsigned index) {
     case Action::InvertScaleKeys: prefs_.scope.keys.invertScale = index != 0; break;
     case Action::ChannelMenuCycle: prefs_.scope.keys.channelMenuCycle = index != 0; break;
     case Action::AutoOffset: prefs_.scope.keys.keepOffset = index != 0; break;
+#if OPENOSC_BOARD == 703 && !defined(OPENOSC_GD32H737)
+    case Action::UsbBridge: prefs_.usbBridge = index != 0; break;
+#endif
+
     case Action::ScaleSteps: prefs_.scope.keys.allScaleSteps = index != 0; break;
     case Action::GeneratorReference: prefs_.generatorReference = index != 0; break;
     case Action::SwapChannels: prefs_.swapChannels = index; break;
